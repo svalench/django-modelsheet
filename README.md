@@ -3,7 +3,7 @@
 Spreadsheet editing for explicitly registered Django Admin models: cell/range editing,
 local undo/redo, Decimal formulas, server-side filters, and previewed bulk changes.
 
-**Current release: 0.5.0** (0.3.0 was the first stable release). [Changelog](CHANGELOG.md) · [PyPI](https://pypi.org/project/django-modelsheet/)
+**Current release: 0.5.1** (0.3.0 was the first stable release). [Changelog](CHANGELOG.md) · [PyPI](https://pypi.org/project/django-modelsheet/)
 The repository includes a working demo, compiled assets, tests, and a compatibility CI matrix.
 
 **[Documentation website →](https://svalench.github.io/django-modelsheet/)** —
@@ -14,7 +14,7 @@ installation, examples, formulas, bulk operations and extension APIs in English,
 Install the stable release:
 
 ```sh
-pip install django-modelsheet==0.5.0
+pip install django-modelsheet==0.5.1
 ```
 
 ```python
@@ -52,6 +52,12 @@ Assign a group through Django Admin and mark the account as staff. Superusers ca
 use configured sheets immediately. Open **Spreadsheet** from the model list, or
 visit `/admin/shop/product/sheet/`. No frontend build, CDN or extra URL include is
 required in the consuming project. Admin's existing sessions and CSRF protection apply.
+
+## Upgrading to 0.5.1
+
+No migrations. Install `django-modelsheet==0.5.1`, run `collectstatic` if you serve packaged static files, then restart and reload tabs.
+
+- Sheet delete and undo-of-create are refused with `409 revert_incomplete` when related rows (CASCADE, SET_NULL or PROTECT) could not be fully restored on revert. Delete is re-checked after other edits in the same save; a blocked delete rolls back the whole save.
 
 ## Upgrading to 0.5.0
 

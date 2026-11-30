@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "django-modelsheet"
-version = "0.5.0"
+version = "0.5.1"
 description = "Spreadsheet editing, formulas and previewed bulk operations for Django Admin"
 authors = [{ name = "svalench" }]
 keywords = ["django", "django-admin", "spreadsheet", "bulk-edit", "formulas"]

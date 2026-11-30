@@ -1,5 +1,15 @@
 # Release and limitations
 
+## 0.5.1 · 30 November 2026
+
+Sheet delete and undo-of-create are refused with `409 revert_incomplete` when related rows (CASCADE, SET_NULL or PROTECT) cannot be fully restored on revert. Deletes are re-checked after other edits in the same save.
+
+```bash
+python -m pip install --upgrade django-modelsheet==0.5.1
+```
+
+No migrations. Install, run `collectstatic` if you serve packaged static files, then restart and reload browser tabs.
+
 ## 0.5.0 · 13 November 2026
 
 Relationship labels and a permission-aware foreign-key editor, typed cell editors, CSV/XLSX import and export, saved views, in-sheet create and delete, server undo, friendlier filters, find/replace, fill right, optional background adapters, dry-run validation and opt-in keyset pagination. Object-permission pages no longer skip visible rows. Migration `0003_saved_view` adds shared views.
