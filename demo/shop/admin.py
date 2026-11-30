@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from modelsheet.admin import ModelSheetAdmin
 
-from .models import Category, Order, Product, Tag
+from .models import Category, Order, Product, RevertParent, Tag
 
 
 @admin.register(Product)
@@ -54,3 +54,10 @@ class CategoryAdmin(admin.ModelAdmin):
 @admin.register(Tag)
 class TagAdmin(admin.ModelAdmin):
     search_fields = ("name",)
+
+
+@admin.register(RevertParent)
+class RevertParentAdmin(ModelSheetAdmin):
+    list_display = ("name",)
+    sheet_fields = ("name",)
+    sheet_editable = ("name",)

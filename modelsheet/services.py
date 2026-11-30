@@ -20,6 +20,7 @@ from .models import Operation, OperationItem, SavedView, ViewSnapshot
 from .permissions import require_access, scope_history
 from .query import cursor_values, encode_cursor, parse_state, queryset, sort_specs
 from .registry import is_enabled
+from .revert_guard import require_reversible_row_delete
 
 
 def digest(value):
@@ -622,6 +623,7 @@ def save(request, admin, payload):
                     raise SheetError(
                         "forbidden", _("Delete permission required."), pk=pk, status=403
                     )
+                require_reversible_row_delete(obj)
             op = Operation.objects.create(
                 user=request.user,
                 model_label=admin.model._meta.label,
@@ -913,6 +915,7 @@ def apply_undo_item(request, admin, operation, item, action):
             )
         if not component("permission_policy").can_delete_object(request, admin, obj):
             raise SheetError("forbidden", _("Delete permission required."), status=403)
+        require_reversible_row_delete(obj)
         before = concrete_values(obj)
         obj.delete()
         OperationItem.objects.create(

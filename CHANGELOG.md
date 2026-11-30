@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Sheet row delete and undo-of-create are refused with `revert_incomplete` when related rows would be cascade-deleted, set null, or protected and could not be fully restored on revert.
+
 ## 0.5.0 — 2026-11-13
 
 - Foreign keys show the related object's string and use a permission-aware autocomplete editor. Many-to-many columns show labels and stay read-only.
