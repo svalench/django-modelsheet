@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from modelsheet.admin import ModelSheetAdmin
 
-from .models import Category, Order, Product, RevertParent, Tag
+from .models import Category, Order, Product, RevertChildCascade, RevertParent, Tag
 
 
 @admin.register(Product)
@@ -61,3 +61,10 @@ class RevertParentAdmin(ModelSheetAdmin):
     list_display = ("name",)
     sheet_fields = ("name",)
     sheet_editable = ("name",)
+
+
+@admin.register(RevertChildCascade)
+class RevertChildCascadeAdmin(ModelSheetAdmin):
+    list_display = ("label", "parent")
+    sheet_fields = ("label", "parent")
+    sheet_editable = ("label", "parent")
