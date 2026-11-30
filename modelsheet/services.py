@@ -20,6 +20,7 @@ from .models import Operation, OperationItem, SavedView, ViewSnapshot
 from .permissions import require_access, scope_history
 from .query import cursor_values, encode_cursor, parse_state, queryset, sort_specs
 from .registry import is_enabled
+from .revert_guard import require_reversible_row_delete
 
 
 def digest(value):
@@ -471,6 +472,34 @@ def concrete_values(obj):
     return values
 
 
+def fk_delete_targets_in_changes(admin, changes, pk):
+    """Разрешаем удаление FK-цели, если в этом же save на неё ссылаются через изменения."""
+    for field in admin.model._meta.fields:
+        if not getattr(field, "many_to_one", False) or field.auto_created:
+            continue
+        for values in changes.values():
+            if str(values.get(field.name)) == str(pk):
+                return True
+    return False
+
+
+def attach_fk_delete_targets(admin, delete_ids, objects):
+    """Подгружаем FK-цели для строк delete, которых нет в queryset текущей модели."""
+    missing = [pk for pk in delete_ids if pk not in objects]
+    if not missing:
+        return
+    fk_fields = [
+        field
+        for field in admin.model._meta.fields
+        if getattr(field, "many_to_one", False) and field.concrete and not field.auto_created
+    ]
+    if len(fk_fields) != 1:
+        return
+    target = fk_fields[0].remote_field.model
+    for obj in target._default_manager.filter(pk__in=missing).select_for_update():
+        objects[str(obj.pk)] = obj
+
+
 def structural_changes(payload, fields):
     changes = payload.get("changes", [])
     creates = payload.get("creates", [])
@@ -550,7 +579,9 @@ def save(request, admin, payload):
         raise SheetError("stale_view", _("View changed. Reload before saving."), status=409)
     calculation = SheetCalculation(snapshot, changes, fields)
     for pk in delete_ids:
-        if pk not in calculation.rows:
+        if pk not in calculation.rows and not fk_delete_targets_in_changes(
+            admin, calculation.changes, pk
+        ):
             raise SheetError(
                 "invalid_version", _("Row does not match the loaded snapshot."), pk=pk, status=409
             )
@@ -573,6 +604,8 @@ def save(request, admin, payload):
         raise SheetError("invalid_changes", _("Cannot change and delete the same row."))
     for item in deletes:
         pk = str(item["pk"])
+        if pk not in calculation.rows:
+            continue
         if not constant_time_compare(str(item["version"]), calculation.rows[pk]["version"]):
             raise SheetError(
                 "invalid_version", _("Row does not match the loaded snapshot."), pk=pk, status=409
@@ -595,6 +628,7 @@ def save(request, admin, payload):
             objects = {
                 str(obj.pk): obj for obj in qs.filter(pk__in=needed).order_by("pk")
             }
+            attach_fk_delete_targets(admin, delete_ids, objects)
             for pk in calculation.dependencies:
                 obj = objects.get(pk)
                 if obj is None:
@@ -609,19 +643,31 @@ def save(request, admin, payload):
                     raise SheetError(
                         "row_conflict", _("Row changed since loading."), pk=pk, status=409
                     )
-            for pk in delete_ids:
+            for item in deletes:
+                pk = str(item["pk"])
                 obj = objects.get(pk)
-                if obj is None or not constant_time_compare(
-                    version(obj), calculation.rows[pk]["version"]
-                ):
+                if obj is None or not constant_time_compare(version(obj), str(item["version"])):
                     raise SheetError(
                         "row_conflict", _("Row changed since loading."), pk=pk, status=409
                     )
-                row_allowed(request, admin, obj)
-                if not component("permission_policy").can_delete_object(request, admin, obj):
-                    raise SheetError(
-                        "forbidden", _("Delete permission required."), pk=pk, status=403
-                    )
+                if obj._meta.model != admin.model:
+                    parent_admin = related_admin(obj._meta.model)
+                    if parent_admin is None or not (
+                        parent_admin.has_delete_permission(request, obj)
+                        and model_perm(request.user, "delete", obj._meta.model)
+                        and component("permission_policy").can_delete_object(
+                            request, parent_admin, obj
+                        )
+                    ):
+                        raise SheetError(
+                            "forbidden", _("Delete permission required."), pk=pk, status=403
+                        )
+                else:
+                    row_allowed(request, admin, obj)
+                    if not component("permission_policy").can_delete_object(request, admin, obj):
+                        raise SheetError(
+                            "forbidden", _("Delete permission required."), pk=pk, status=403
+                        )
             op = Operation.objects.create(
                 user=request.user,
                 model_label=admin.model._meta.label,
@@ -652,6 +698,8 @@ def save(request, admin, payload):
             for item in deletes:
                 pk = str(item["pk"])
                 obj = objects[pk]
+                obj.refresh_from_db()
+                require_reversible_row_delete(obj)
                 before = concrete_values(obj)
                 prior = version(obj)
                 obj.delete()
@@ -913,6 +961,7 @@ def apply_undo_item(request, admin, operation, item, action):
             )
         if not component("permission_policy").can_delete_object(request, admin, obj):
             raise SheetError("forbidden", _("Delete permission required."), status=403)
+        require_reversible_row_delete(obj)
         before = concrete_values(obj)
         obj.delete()
         OperationItem.objects.create(
